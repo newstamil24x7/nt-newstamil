@@ -165,7 +165,7 @@ class _HomeScreenState extends State<HomeScreen> {
     switch (_selectedBottomIndex) {
       case 2:
         return const LiveTvScreen();
-      case 4:
+      case 3:
         return const BookmarksScreen();
       default:
         return _buildHomeFeed();
@@ -337,6 +337,15 @@ class _HomeScreenState extends State<HomeScreen> {
         onTap: (index) {
           setState(() {
             _selectedBottomIndex = index;
+            if (index == 0 && _selectedCategoryIndex != 0) {
+              _selectedCategoryIndex = 0;
+              _searchQuery = null;
+              _loadInitialData();
+            } else if (index == 1 && _selectedCategoryIndex != 1) {
+              _selectedCategoryIndex = 1;
+              _searchQuery = null;
+              _loadInitialData();
+            }
           });
         },
         type: BottomNavigationBarType.fixed,
@@ -362,19 +371,9 @@ class _HomeScreenState extends State<HomeScreen> {
             label: 'நேரலை',
           ),
           BottomNavigationBarItem(
-            icon: Icon(Icons.play_circle_outline_rounded),
-            activeIcon: Icon(Icons.play_circle_fill_rounded),
-            label: 'வீடியோக்கள்',
-          ),
-          BottomNavigationBarItem(
             icon: Icon(Icons.bookmark_outline_rounded),
             activeIcon: Icon(Icons.bookmark_rounded),
             label: 'சேமித்தவை',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.location_on_outlined),
-            activeIcon: Icon(Icons.location_on_rounded),
-            label: 'மாவட்டம்',
           ),
         ],
       ),
