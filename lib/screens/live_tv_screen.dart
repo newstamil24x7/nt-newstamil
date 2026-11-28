@@ -19,28 +19,36 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
   List<NewsArticle> _breakingItems = [];
   bool _isLoading = true;
 
-  // NewsTamil 24x7 official live stream ID (or fallback stream)
-  static const String liveVideoId = 'dQw4w9WgXcQ'; 
+  // Official NewsTamil 24x7 YouTube Playlist ID
+  static const String livePlaylistId = 'PLZvqps0citb91PEdE1mAkGlYqfsJhe6lC';
 
   @override
   void initState() {
     super.initState();
     if (!kIsWeb) {
-      _controller = YoutubePlayerController.fromVideoId(
-        videoId: liveVideoId,
-        autoPlay: true,
+      final ctrl = YoutubePlayerController(
         params: const YoutubePlayerParams(
           showControls: true,
           mute: false,
           showFullscreenButton: true,
+          strictRelatedVideos: true,
         ),
       );
+      ctrl.onInit = () {
+        ctrl.loadPlaylist(
+          list: [livePlaylistId],
+          listType: ListType.playlist,
+          index: 0,
+          startSeconds: 0,
+        );
+      };
+      _controller = ctrl;
     }
     _loadLiveFeed();
   }
 
   Future<void> _loadLiveFeed() async {
-    final news = await ApiService.fetchPosts(perPage: 6);
+    final news = await ApiService.fetchPosts(perPage: 8);
     if (mounted) {
       setState(() {
         _breakingItems = news;
