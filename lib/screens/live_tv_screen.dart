@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
 import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 import '../models/news_article.dart';
 import '../services/api_service.dart';
@@ -19,14 +21,32 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
   List<NewsArticle> _breakingItems = [];
   bool _isLoading = true;
 
-  // Official NewsTamil 24x7 YouTube Playlist ID
+  // Official NEWS TAMIL GLITZ LIVE YouTube Playlist ID
   static const String livePlaylistId = 'PLZvqps0citb91PEdE1mAkGlYqfsJhe6lC';
+  static const String livePlaylistUrl = 'https://www.youtube.com/playlist?list=$livePlaylistId';
 
   @override
   void initState() {
     super.initState();
-    if (!kIsWeb) {
-      final ctrl = YoutubePlayerController(
+    _loadLiveFeed();
+  }
+
+  Future<void> _loadLiveFeed() async {
+    final results = await Future.wait([
+      _fetchPlaylistVideoIds(),
+      ApiService.fetchPosts(perPage: 8),
+    ]);
+
+    final videoIds = results[0] as List<String>;
+    final news = results[1] as List<NewsArticle>;
+
+    if (!mounted) return;
+
+    YoutubePlayerController? ctrl;
+    if (!kIsWeb && videoIds.isNotEmpty) {
+      ctrl = YoutubePlayerController.fromVideoId(
+        videoId: videoIds.first,
+        autoPlay: true,
         params: const YoutubePlayerParams(
           showControls: true,
           mute: false,
@@ -34,25 +54,26 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
           strictRelatedVideos: true,
         ),
       );
-      ctrl.loadPlaylist(
-        list: [livePlaylistId],
-        listType: ListType.playlist,
-        index: 0,
-        startSeconds: 0,
-      );
-      _controller = ctrl;
     }
-    _loadLiveFeed();
+
+    setState(() {
+      _controller = ctrl;
+      _breakingItems = news;
+      _isLoading = false;
+    });
   }
 
-  Future<void> _loadLiveFeed() async {
-    final news = await ApiService.fetchPosts(perPage: 8);
-    if (mounted) {
-      setState(() {
-        _breakingItems = news;
-        _isLoading = false;
-      });
-    }
+  Future<List<String>> _fetchPlaylistVideoIds() async {
+    try {
+      final res = await http
+          .get(Uri.parse('https://www.youtube.com/feeds/videos.xml?playlist_id=$livePlaylistId'))
+          .timeout(const Duration(seconds: 10));
+      if (res.statusCode == 200) {
+        final exp = RegExp(r'<yt:videoId>([\w-]{11})</yt:videoId>');
+        return exp.allMatches(res.body).map((m) => m.group(1)!).toList();
+      }
+    } catch (_) {}
+    return [];
   }
 
   @override
@@ -100,17 +121,31 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
                   : Container(
                       color: Colors.black87,
                       alignment: Alignment.center,
-                      child: const Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.live_tv_rounded, color: AppTheme.primaryRed, size: 48),
-                          SizedBox(height: 8),
-                          Text(
-                            'NEWSTAMIL 24x7 நேரலை ஒளிபரப்பு',
-                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
-                          ),
-                        ],
-                      ),
+                      child: _isLoading
+                          ? const CircularProgressIndicator(color: AppTheme.primaryRed)
+                          : Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Icon(Icons.live_tv_rounded, color: AppTheme.primaryRed, size: 48),
+                                const SizedBox(height: 8),
+                                const Text(
+                                  'NEWS TAMIL GLITZ LIVE',
+                                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+                                ),
+                                const SizedBox(height: 8),
+                                ElevatedButton.icon(
+                                  onPressed: () async {
+                                    final url = Uri.parse(livePlaylistUrl);
+                                    if (await canLaunchUrl(url)) {
+                                      await launchUrl(url, mode: LaunchMode.externalApplication);
+                                    }
+                                  },
+                                  style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryRed),
+                                  icon: const Icon(Icons.play_arrow_rounded, color: Colors.white),
+                                  label: const Text('YouTube-ல் பார்க்க', style: TextStyle(color: Colors.white)),
+                                ),
+                              ],
+                            ),
                     ),
             ),
           ),
