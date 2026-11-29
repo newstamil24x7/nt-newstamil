@@ -34,14 +34,12 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
           strictRelatedVideos: true,
         ),
       );
-      ctrl.onInit = () {
-        ctrl.loadPlaylist(
-          list: [livePlaylistId],
-          listType: ListType.playlist,
-          index: 0,
-          startSeconds: 0,
-        );
-      };
+      ctrl.loadPlaylist(
+        list: [livePlaylistId],
+        listType: ListType.playlist,
+        index: 0,
+        startSeconds: 0,
+      );
       _controller = ctrl;
     }
     _loadLiveFeed();
