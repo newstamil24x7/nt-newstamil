@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import '../models/gold_rate_model.dart';
 import '../models/news_article.dart';
 
 class ApiService {
@@ -61,6 +62,55 @@ class ApiService {
       }
     } catch (_) {}
     return _getFallbackArticles().take(3).toList();
+  }
+
+  // Fetch live gold & silver rates directly from https://newstamil.in/gold-rate/
+  static Future<GoldRateModel?> fetchGoldRates() async {
+    try {
+      final response = await http.get(
+        Uri.parse('https://newstamil.in/gold-rate/'),
+        headers: {'User-Agent': 'NewsTamilMobileApp/1.0'},
+      ).timeout(const Duration(seconds: 12));
+
+      if (response.statusCode != 200) return null;
+      final html = utf8.decode(response.bodyBytes);
+
+      final timeMatch = RegExp(r'class="nt-live-right"[\s\S]*?<span>(.*?)</span>').firstMatch(html);
+      final updatedAt = timeMatch != null ? timeMatch.group(1)!.trim() : '';
+
+      final cardExp = RegExp(
+        r'class="nt-card-val"[^>]*>([\s\S]*?)</div>[\s\S]*?class="nt-card-footer"[^>]*>([\s\S]*?)</div>',
+      );
+      final matches = cardExp.allMatches(html).toList();
+      if (matches.length < 4) return null;
+
+      String strip(String s) => s.replaceAll(RegExp(r'<[^>]*>'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+      String cleanPrice(String s) => strip(s).replaceAll(' ', '');
+
+      final savaranRaw = matches[0];
+      final gram22Raw = matches[1];
+      final gram24Raw = matches[2];
+      final silverRaw = matches[3];
+
+      final silverVal = strip(silverRaw.group(1) ?? '').replaceAll('/ கிராம்', '').replaceAll(' ', '');
+
+      return GoldRateModel(
+        updatedAt: updatedAt,
+        gold22kSavaran: cleanPrice(savaranRaw.group(1) ?? ''),
+        gold22kSavaranChange: strip(savaranRaw.group(2) ?? ''),
+        gold22kSavaranIsUp: !(savaranRaw.group(2) ?? '').contains('nt-down') && !(savaranRaw.group(2) ?? '').contains('குறைவு'),
+        gold22kGram: cleanPrice(gram22Raw.group(1) ?? ''),
+        gold22kGramChange: strip(gram22Raw.group(2) ?? ''),
+        gold22kGramIsUp: !(gram22Raw.group(2) ?? '').contains('nt-down') && !(gram22Raw.group(2) ?? '').contains('குறைவு'),
+        gold24kGram: cleanPrice(gram24Raw.group(1) ?? ''),
+        gold24kGramChange: strip(gram24Raw.group(2) ?? ''),
+        gold24kGramIsUp: !(gram24Raw.group(2) ?? '').contains('nt-down') && !(gram24Raw.group(2) ?? '').contains('குறைவு'),
+        silverGram: silverVal,
+        silverKg: strip(silverRaw.group(2) ?? ''),
+      );
+    } catch (_) {
+      return null;
+    }
   }
 
   // Local fallback mock articles if live server is temporarily unreachable
