@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/gold_rate_model.dart';
 import '../models/news_article.dart';
 
@@ -40,13 +41,41 @@ class ApiService {
 
       if (response.statusCode == 200) {
         final List<dynamic> data = jsonDecode(utf8.decode(response.bodyBytes));
-        return data.map((json) => NewsArticle.fromJson(json)).toList();
+        final articles = data.map((json) => NewsArticle.fromJson(json)).toList();
+
+        // Auto-cache top 20 stories per category for offline reading
+        if (page == 1 && (search == null || search.trim().isEmpty) && articles.isNotEmpty) {
+          _cacheArticles('cached_feed_cat_${categoryId ?? 0}', articles.take(20).toList());
+        }
+        return articles;
       } else {
         throw Exception('Failed to load news posts: ${response.statusCode}');
       }
     } catch (e) {
-      // Return sample fallback data in case network is unreachable during development
+      // Return offline-cached stories when in metro tunnels or low-network zones
+      if (page == 1 && (search == null || search.trim().isEmpty)) {
+        final cached = await _getCachedArticles('cached_feed_cat_${categoryId ?? 0}');
+        if (cached.isNotEmpty) return cached;
+      }
       return _getFallbackArticles();
+    }
+  }
+
+  static Future<void> _cacheArticles(String key, List<NewsArticle> articles) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final encoded = articles.map((a) => jsonEncode(a.toJson())).toList();
+      await prefs.setStringList(key, encoded);
+    } catch (_) {}
+  }
+
+  static Future<List<NewsArticle>> _getCachedArticles(String key) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final list = prefs.getStringList(key) ?? [];
+      return list.map((item) => NewsArticle.fromJson(jsonDecode(item))).toList();
+    } catch (_) {
+      return [];
     }
   }
 
