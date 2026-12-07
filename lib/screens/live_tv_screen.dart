@@ -100,7 +100,7 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
             ),
             const SizedBox(width: 8),
             const Text(
-              'NEWSTAMIL 24x7 நேரலை',
+              'News Tamil Glitz',
               style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
             ),
           ],
