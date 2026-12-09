@@ -35,7 +35,10 @@ android {
         create("release") {
             keyAlias = keystoreProperties["keyAlias"] as String?
             keyPassword = keystoreProperties["keyPassword"] as String?
-            storeFile = keystoreProperties["storeFile"]?.let { rootProject.file(it) }
+            storeFile = keystoreProperties["storeFile"]?.let {
+                val appFile = file(it)
+                if (appFile.exists()) appFile else rootProject.file(it)
+            }
             storePassword = keystoreProperties["password"] as String?
         }
     }
