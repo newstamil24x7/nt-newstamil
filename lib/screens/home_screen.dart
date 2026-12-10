@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../models/category_model.dart';
 import '../models/gold_rate_model.dart';
 import '../models/news_article.dart';
@@ -11,6 +12,7 @@ import '../widgets/hero_news_card.dart';
 import '../widgets/news_list_item.dart';
 import 'article_detail_screen.dart';
 import 'bookmarks_screen.dart';
+import 'contact_us_screen.dart';
 import 'live_tv_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -453,16 +455,27 @@ class _HomeScreenState extends State<HomeScreen> {
             },
           ),
           ListTile(
-            leading: const Icon(Icons.privacy_tip_outlined),
-            title: const Text('தனியுரிமை கொள்கை (Privacy Policy)'),
+            leading: const Icon(Icons.contact_mail_outlined, color: AppTheme.primaryRed),
+            title: const Text('தொடர்புக்கு (Contact Us)'),
             onTap: () {
               Navigator.pop(context);
-              // Open privacy policy URL
+              Navigator.push(context, MaterialPageRoute(builder: (_) => const ContactUsScreen()));
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.privacy_tip_outlined),
+            title: const Text('தனியுரிமை கொள்கை (Privacy Policy)'),
+            onTap: () async {
+              Navigator.pop(context);
+              final uri = Uri.parse('https://newstamil.in/privacy-policy/');
+              if (await canLaunchUrl(uri)) {
+                await launchUrl(uri, mode: LaunchMode.externalApplication);
+              }
             },
           ),
           const SizedBox(height: 20),
           const Center(
-            child: Text('பதிப்பு 1.0.0 (NewsTamil.in)', style: TextStyle(color: Colors.grey, fontSize: 11)),
+            child: Text('பதிப்பு 1.0.1 (NewsTamil.in)', style: TextStyle(color: Colors.grey, fontSize: 11)),
           ),
           const SizedBox(height: 12),
         ],
