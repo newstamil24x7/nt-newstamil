@@ -118,6 +118,8 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
         .replaceAll(RegExp(r'<script[^>]*>.*?</script>', dotAll: true), ' ')
         .replaceAll(RegExp(r'<style[^>]*>.*?</style>', dotAll: true), ' ')
         .replaceAll(RegExp(r'<[^>]*>'), ' ')
+        .replaceAll(RegExp(r'https?:\/\/\S+'), ' ')
+        .replaceAll(RegExp(r'\[[^\]]*\]'), ' ')
         .replaceAll('&nbsp;', ' ')
         .replaceAll('&amp;', '&')
         .replaceAll('&quot;', '"')
@@ -149,7 +151,36 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
     }
 
     try {
-      await _flutterTts.setLanguage('ta-IN');
+      // Prefer Google TTS engine if available (many OEM engines lack Tamil)
+      try {
+        final engines = await _flutterTts.getEngines;
+        if (engines is List && engines.contains('com.google.android.tts')) {
+          await _flutterTts.setEngine('com.google.android.tts');
+        }
+      } catch (_) {}
+
+      String? tamilLocale;
+      if (await _flutterTts.isLanguageAvailable('ta-IN') == true) {
+        tamilLocale = 'ta-IN';
+      } else if (await _flutterTts.isLanguageAvailable('ta') == true) {
+        tamilLocale = 'ta';
+      }
+
+      if (tamilLocale == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'உங்கள் போனில் தமிழ் குரல் (Tamil TTS) இல்லை. Settings → Text-to-Speech → Google Speech Services-ல் Tamil (India) பதிவிறக்கவும்.',
+              ),
+              duration: Duration(seconds: 4),
+            ),
+          );
+        }
+        return;
+      }
+
+      await _flutterTts.setLanguage(tamilLocale);
       await _flutterTts.setSpeechRate(0.48);
       await _flutterTts.setVolume(1.0);
       await _flutterTts.setPitch(1.0);
