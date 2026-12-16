@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/category_model.dart';
 import '../models/gold_rate_model.dart';
+import '../models/market_model.dart';
 import '../models/news_article.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
@@ -9,6 +10,7 @@ import '../widgets/breaking_ticker.dart';
 import '../widgets/custom_app_bar.dart';
 import '../widgets/gold_rate_widget.dart';
 import '../widgets/hero_news_card.dart';
+import '../widgets/markets_widget.dart';
 import '../widgets/news_list_item.dart';
 import 'article_detail_screen.dart';
 import 'bookmarks_screen.dart';
@@ -39,6 +41,7 @@ class _HomeScreenState extends State<HomeScreen> {
   List<NewsArticle> _articles = [];
   List<NewsArticle> _breakingNews = [];
   GoldRateModel? _goldRates;
+  MarketDataModel? _marketData;
   bool _isLoading = true;
   bool _isLoadingMore = false;
   int _currentPage = 1;
@@ -64,11 +67,13 @@ class _HomeScreenState extends State<HomeScreen> {
     final category = CategoryModel.defaultCategories[_selectedCategoryIndex];
 
     final isGoldCategory = category.slug == 'gold';
+    final isMarketsCategory = category.slug == 'markets';
 
     final results = await Future.wait([
       ApiService.fetchPosts(page: 1, categoryId: category.id, search: _searchQuery),
       ApiService.fetchBreakingNews(),
       if (isGoldCategory) ApiService.fetchGoldRates(),
+      if (isMarketsCategory) ApiService.fetchMarketsData(),
     ]);
 
     if (mounted) {
@@ -76,6 +81,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _articles = results[0] as List<NewsArticle>;
         _breakingNews = results[1] as List<NewsArticle>;
         _goldRates = isGoldCategory && results.length > 2 ? results[2] as GoldRateModel? : null;
+        _marketData = isMarketsCategory && results.length > 2 ? results[2] as MarketDataModel? : null;
         _currentPage = 1;
         _isLoading = false;
       });
@@ -277,6 +283,13 @@ class _HomeScreenState extends State<HomeScreen> {
               _goldRates != null)
             SliverToBoxAdapter(
               child: GoldRateWidget(rate: _goldRates!),
+            ),
+
+          // 3.6 Live Stock Market Dashboard (when பங்குச்சந்தை tab is active)
+          if (CategoryModel.defaultCategories[_selectedCategoryIndex].slug == 'markets' &&
+              _marketData != null)
+            SliverToBoxAdapter(
+              child: MarketsWidget(data: _marketData!),
             ),
 
           // 4. Loading or Empty State
