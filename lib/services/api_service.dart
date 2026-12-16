@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/gold_rate_model.dart';
+import '../models/market_model.dart';
 import '../models/news_article.dart';
 
 class ApiService {
@@ -136,6 +137,142 @@ class ApiService {
         gold24kGramIsUp: !(gram24Raw.group(2) ?? '').contains('nt-down') && !(gram24Raw.group(2) ?? '').contains('குறைவு'),
         silverGram: silverVal,
         silverKg: strip(silverRaw.group(2) ?? ''),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // Fetch live stock market, IPO, Mutual Fund & Fuel data from https://newstamil.in/markets/
+  static Future<MarketDataModel?> fetchMarketsData() async {
+    try {
+      final response = await http.get(
+        Uri.parse('https://newstamil.in/markets/'),
+        headers: {'User-Agent': 'NewsTamilMobileApp/1.0'},
+      ).timeout(const Duration(seconds: 15));
+
+      if (response.statusCode != 200) return null;
+      final html = utf8.decode(response.bodyBytes);
+
+      String strip(String s) => s
+          .replaceAll(RegExp(r'<[^>]*>'), ' ')
+          .replaceAll('&amp;', '&')
+          .replaceAll('&#8377;', '₹')
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
+
+      String section(String startMarker, String endMarker) {
+        final sIdx = html.indexOf(startMarker);
+        if (sIdx < 0) return '';
+        final eIdx = html.indexOf(endMarker, sIdx);
+        return eIdx < 0 ? html.substring(sIdx) : html.substring(sIdx, eIdx);
+      }
+
+      // 1. Hero Indices (NIFTY 50 & SENSEX)
+      final heroIndices = <MarketIndex>[];
+      final heroExp = RegExp(
+        r'class="nt-idx-label"[^>]*>([\s\S]*?)</div>[\s\S]*?class="nt-idx-val"[^>]*>([\s\S]*?)</div>[\s\S]*?class="nt-idx-chg([^"]*)"[^>]*>([\s\S]*?)</div>',
+      );
+      for (final m in heroExp.allMatches(html)) {
+        heroIndices.add(MarketIndex(
+          label: strip(m.group(1) ?? ''),
+          value: strip(m.group(2) ?? ''),
+          change: strip(m.group(4) ?? ''),
+          isUp: !(m.group(3) ?? '').contains('nt-down'),
+        ));
+      }
+
+      // Helper for .nt-mini-row lists
+      List<MarketItem> parseMiniRows(String chunk) {
+        final items = <MarketItem>[];
+        final rowExp = RegExp(
+          r'class="nt-mini-name"[^>]*>([\s\S]*?)</span>[\s\S]*?class="nt-mini-val([^"]*)"[^>]*>([\s\S]*?)</span>',
+        );
+        for (final m in rowExp.allMatches(chunk)) {
+          final cls = m.group(2) ?? '';
+          items.add(MarketItem(
+            name: strip(m.group(1) ?? ''),
+            value: strip(m.group(3) ?? ''),
+            isUp: !cls.contains('nt-down'),
+            hasDirection: cls.contains('nt-up') || cls.contains('nt-down'),
+          ));
+        }
+        return items;
+      }
+
+      final miniIndices = parseMiniRows(section('குறியீடுகள்', 'Top Gainers'));
+      final stockGainers = parseMiniRows(section('id="stk-gainers"', 'id="stk-losers"'));
+      final stockLosers = parseMiniRows(section('id="stk-losers"', 'ntSearchStock'));
+
+      // 2. IPO Table
+      final ipos = <IpoItem>[];
+      final ipoChunk = section('id="ntIpoTable"', '</table>');
+      final trExp = RegExp(r'<tr[^>]*?(?:data-status="([^"]*)")?[^>]*>([\s\S]*?)</tr>');
+      final tdExp = RegExp(r'<td[^>]*>([\s\S]*?)</td>');
+      for (final tr in trExp.allMatches(ipoChunk)) {
+        final cells = tdExp.allMatches(tr.group(2) ?? '').map((c) => strip(c.group(1) ?? '')).toList();
+        if (cells.length >= 4) {
+          ipos.add(IpoItem(
+            company: cells[0],
+            priceBand: cells[1],
+            date: cells[2],
+            statusLabel: cells[3],
+            statusKey: tr.group(1) ?? 'open',
+          ));
+        }
+      }
+
+      // 3. Mutual Funds
+      List<MutualFundItem> parseMf(String chunk) {
+        final list = <MutualFundItem>[];
+        for (final tr in trExp.allMatches(chunk)) {
+          final cells = tdExp.allMatches(tr.group(2) ?? '').map((c) => strip(c.group(1) ?? '')).toList();
+          if (cells.length >= 4) {
+            list.add(MutualFundItem(
+              scheme: cells[0],
+              nav: cells[1],
+              date: cells[2],
+              change: cells[3],
+              isUp: !cells[3].contains('-'),
+            ));
+          }
+        }
+        return list;
+      }
+
+      final mfGainers = parseMf(section('id="mf-gainers"', 'id="mf-losers"'));
+      final mfLosers = parseMf(section('id="mf-losers"', 'MARKET NEWS'));
+
+      // 4. Fuel Data JSON
+      final fuelCities = <FuelCityRate>[];
+      final fuelMatch = RegExp(r'const\s+ntFuelData\s*=\s*(\{[\s\S]*?\});').firstMatch(html);
+      if (fuelMatch != null) {
+        try {
+          final Map<String, dynamic> decoded = jsonDecode(fuelMatch.group(1)!);
+          decoded.forEach((key, val) {
+            if (val is Map<String, dynamic>) {
+              fuelCities.add(FuelCityRate(
+                key: key,
+                label: val['label']?.toString() ?? key,
+                petrol: val['petrol']?.toString() ?? '-',
+                diesel: val['diesel']?.toString() ?? '-',
+                lpg: val['lpg']?.toString() ?? '-',
+                cng: val['cng']?.toString() ?? '-',
+              ));
+            }
+          });
+        } catch (_) {}
+      }
+
+      return MarketDataModel(
+        heroIndices: heroIndices,
+        miniIndices: miniIndices,
+        stockGainers: stockGainers,
+        stockLosers: stockLosers,
+        ipos: ipos,
+        mfGainers: mfGainers,
+        mfLosers: mfLosers,
+        fuelCities: fuelCities,
       );
     } catch (_) {
       return null;
